@@ -1,0 +1,2178 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRAZY SQUARE</title>
+<style>
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+    }
+
+    body {
+        font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+        background: radial-gradient(circle at 50% 30%, #1e2a44 0%, #0b1020 80%);
+        color: #e8eefc;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 20px;
+        user-select: none;
+    }
+
+    h1 {
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        color: #9fd0ff;
+        text-shadow: 0 2px 12px rgba(80, 160, 255, 0.4);
+    }
+
+    .hud {
+        width: 100%;
+        max-width: 800px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 18px;
+        font-weight: 600;
+    }
+
+    .hud .score {
+        color: #ffd23f;
+    }
+
+    .hud .best {
+        color: #8fa6c9;
+        font-weight: 500;
+    }
+
+    .stage {
+        position: relative;
+        width: 100%;
+        max-width: 800px;
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 0 2px #2b3a5c inset;
+    }
+
+    canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        background: #101828;
+    }
+
+    /* Экран проигрыша */
+    .overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        background: rgba(6, 10, 20, 0.85);
+        backdrop-filter: blur(4px);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.25s ease;
+        text-align: center;
+        padding: 20px;
+    }
+
+    .overlay.show {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .overlay h2 {
+        font-size: 42px;
+        color: #ff5a6e;
+        text-shadow: 0 3px 20px rgba(255, 90, 110, 0.5);
+        letter-spacing: 1px;
+    }
+
+    .overlay .final {
+        font-size: 20px;
+        color: #dbe6ff;
+    }
+
+    .overlay .final b {
+        color: #ffd23f;
+        font-size: 26px;
+    }
+
+    button {
+        font-family: inherit;
+        font-size: 18px;
+        font-weight: 700;
+        color: #0b1020;
+        background: linear-gradient(180deg, #ffe27a, #ffc21e);
+        border: none;
+        border-radius: 10px;
+        padding: 14px 34px;
+        cursor: pointer;
+        box-shadow: 0 8px 20px rgba(255, 194, 30, 0.35);
+        transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 26px rgba(255, 194, 30, 0.5);
+    }
+
+    button:active {
+        transform: translateY(0);
+    }
+
+    .hint {
+        font-size: 14px;
+        color: #7f92b3;
+    }
+
+    .hint kbd {
+        background: #22304d;
+        border-radius: 5px;
+        padding: 2px 7px;
+        color: #cfe0ff;
+        font-size: 13px;
+    }
+
+    /* Сенсорная крестовина (для телефонов) */
+    .dpad {
+        position: fixed;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: none;
+        grid-template-columns: repeat(3, 62px);
+        grid-template-rows: repeat(3, 62px);
+        gap: 6px;
+        z-index: 20;
+        touch-action: none;
+    }
+
+    .dpad button {
+        font-family: inherit;
+        font-size: 24px;
+        line-height: 1;
+        padding: 0;
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.12);
+        color: rgba(255, 255, 255, 0.85);
+        box-shadow: none;
+        cursor: pointer;
+        touch-action: none;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+        backdrop-filter: blur(3px);
+        transition: background 0.1s ease;
+    }
+
+    .dpad button:hover,
+    .dpad button:active {
+        transform: none;
+        box-shadow: none;
+    }
+
+    .dpad button.active {
+        background: rgba(80, 160, 255, 0.55);
+        border-color: rgba(160, 210, 255, 0.9);
+    }
+
+    .dpad .up    { grid-area: 1 / 2; }
+    .dpad .left  { grid-area: 2 / 1; }
+    .dpad .right { grid-area: 2 / 3; }
+    .dpad .down  { grid-area: 3 / 2; }
+
+    /* Показываем крестовину на сенсорных экранах и узких окнах (до 900px) */
+    @media (pointer: coarse), (max-width: 900px) {
+        .dpad { display: grid; }
+    }
+
+    body.has-touch .dpad { display: grid; }
+
+    /* Кнопка паузы в правом верхнем углу сцены */
+    .pause-btn {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        z-index: 5;
+        width: 46px;
+        height: 46px;
+        padding: 0;
+        font-size: 18px;
+        line-height: 1;
+        border-radius: 10px;
+        background: rgba(20, 30, 50, 0.65);
+        color: #cfe0ff;
+        border: 2px solid rgba(160, 210, 255, 0.5);
+        box-shadow: none;
+        backdrop-filter: blur(3px);
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .pause-btn:hover,
+    .pause-btn:active {
+        transform: none;
+        box-shadow: none;
+        background: rgba(40, 60, 95, 0.85);
+    }
+
+    /* Колонка кнопок выбора сложности */
+    .diff-buttons {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        align-items: center;
+    }
+
+    .diff-buttons button {
+        padding: 12px 30px;
+        font-size: 17px;
+        min-width: 210px;
+    }
+
+    .overlay .subtitle {
+        font-size: 18px;
+        color: #9fb4d6;
+    }
+
+    /* Главное меню */
+    .menu-buttons {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        align-items: center;
+    }
+
+    .menu-buttons button {
+        padding: 14px 34px;
+        font-size: 18px;
+        min-width: 220px;
+    }
+
+    /* Кнопка «Назад» */
+    .back-btn {
+        margin-top: 6px;
+        padding: 10px 26px;
+        font-size: 15px;
+        background: linear-gradient(180deg, #5a6a8a, #3d4c6b);
+        color: #e8eefc;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+    }
+
+    .back-btn:hover {
+        box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Экран скинов */
+    .skins-grid {
+        display: flex;
+        gap: 18px;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: stretch;
+    }
+
+    .skin-card {
+        width: 170px;
+        padding: 16px;
+        border-radius: 14px;
+        background: rgba(30, 42, 68, 0.75);
+        border: 2px solid rgba(120, 150, 200, 0.35);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .skin-card.selected {
+        border-color: #ffd23f;
+        box-shadow: 0 0 18px rgba(255, 210, 63, 0.4);
+    }
+
+    .skin-preview {
+        width: 66px;
+        height: 66px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .skin-preview-blue {
+        background: #3d8bff;
+        box-shadow: 0 0 16px rgba(80, 160, 255, 0.7);
+    }
+
+    .skin-preview-blackp {
+        background: #0a0a0a;
+        border: 2px solid rgba(200, 215, 240, 0.85);
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 38px;
+        box-shadow: 0 0 16px rgba(120, 160, 255, 0.45);
+    }
+
+    .skin-name {
+        font-size: 15px;
+        font-weight: 600;
+        color: #dbe6ff;
+    }
+
+    .skin-progress {
+        font-size: 13px;
+        color: #8fa6c9;
+        min-height: 16px;
+    }
+
+    .skin-btn {
+        padding: 8px 18px;
+        font-size: 14px;
+        min-width: 0;
+        margin-top: auto;
+    }
+
+    .skin-btn:disabled {
+        background: linear-gradient(180deg, #4a5468, #333c4d);
+        color: #93a1b8;
+        cursor: not-allowed;
+        box-shadow: none;
+    }
+
+    .skin-btn:disabled:hover {
+        transform: none;
+        box-shadow: none;
+    }
+
+    /* Промокод */
+    .promo-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        justify-content: center;
+        margin-top: 4px;
+    }
+
+    .promo-input {
+        font-family: inherit;
+        font-size: 15px;
+        padding: 10px 14px;
+        width: 180px;
+        border-radius: 10px;
+        border: 2px solid rgba(120, 150, 200, 0.5);
+        background: rgba(12, 18, 32, 0.8);
+        color: #e8eefc;
+        outline: none;
+    }
+
+    .promo-input:focus {
+        border-color: #ffd23f;
+    }
+
+    .promo-btn {
+        padding: 10px 18px;
+        font-size: 15px;
+        min-width: 0;
+    }
+
+    .promo-status {
+        font-size: 14px;
+        min-height: 18px;
+        color: #8fa6c9;
+    }
+
+    .promo-status.ok {
+        color: #39e06a;
+    }
+
+    .promo-status.err {
+        color: #ff5a6e;
+    }
+</style>
+</head>
+<body>
+    <h1>Игра в бета-тесте</h1>
+
+    <div class="hud">
+        <div class="score">Очки: <span id="score">0</span></div>
+        <div class="best">Рекорд: <span id="best">0</span></div>
+    </div>
+
+    <div class="stage">
+        <canvas id="game" width="800" height="520"></canvas>
+
+        <button type="button" class="pause-btn" id="pauseBtn" aria-label="Пауза">❚❚</button>
+
+        <!-- Главное меню -->
+        <div class="overlay show" id="startOverlay">
+            <h2 style="color:#9fd0ff">CRAZY SQUARE</h2>
+            <div class="menu-buttons">
+                <button type="button" id="playBtn">Играть</button>
+                <button type="button" id="skinsBtn">Скины</button>
+            </div>
+        </div>
+
+        <!-- Экран выбора сложности -->
+        <div class="overlay" id="difficultyOverlay">
+            <h2 style="color:#9fd0ff">Выбери сложность</h2>
+            <div class="diff-buttons">
+                <button type="button" data-diff="normal">Обычный</button>
+                <button type="button" data-diff="hard">Хардкор</button>
+                <button type="button" data-diff="insane">Безумие</button>
+            </div>
+            <button type="button" class="back-btn" id="diffBackBtn">Назад</button>
+        </div>
+
+        <!-- Экран скинов -->
+        <div class="overlay" id="skinsOverlay">
+            <h2 style="color:#9fd0ff">Скины</h2>
+            <div class="skins-grid">
+                <div class="skin-card" id="cardBlue">
+                    <div class="skin-preview skin-preview-blue"></div>
+                    <div class="skin-name">Синий квадрат</div>
+                    <div class="skin-progress">Открыт</div>
+                    <button type="button" class="skin-btn" data-skin="blue">Выбрать</button>
+                </div>
+                <div class="skin-card" id="cardBlackP">
+                    <div class="skin-preview skin-preview-blackp">P</div>
+                    <div class="skin-name">Чёрный куб P</div>
+                    <div class="skin-progress" id="blackPProgress">Собрано: 0 / 50</div>
+                    <button type="button" class="skin-btn" data-skin="black_p">Заблокировано</button>
+                </div>
+            </div>
+            <div class="promo-row">
+                <input type="text" id="promoInput" class="promo-input" placeholder="Промокод" autocomplete="off" spellcheck="false" />
+                <button type="button" id="promoBtn" class="promo-btn">Применить</button>
+            </div>
+            <div class="promo-status" id="promoStatus"></div>
+            <button type="button" class="back-btn" id="skinsBackBtn">Назад</button>
+        </div>
+
+        <!-- Экран паузы -->
+        <div class="overlay" id="pauseOverlay">
+            <h2 style="color:#ffd23f">Пауза</h2>
+            <div class="diff-buttons">
+                <button type="button" id="resumeBtn">Продолжить</button>
+                <button type="button" id="pauseRestartBtn">Начать заново</button>
+            </div>
+        </div>
+
+        <!-- Экран проигрыша -->
+        <div class="overlay" id="overlay">
+            <h2>Игра окончена</h2>
+            <div class="final">Ваш счёт: <b id="finalScore">0</b></div>
+            <div class="subtitle">Выбери сложность и играй снова</div>
+            <div class="diff-buttons">
+                <button type="button" data-diff="normal">Обычный</button>
+                <button type="button" data-diff="hard">Хардкор</button>
+                <button type="button" data-diff="insane">Безумие</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="hint">Управление: <kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd> или <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> · Пауза: <kbd>P</kbd> / <kbd>Esc</kbd></div>
+
+    <!-- Сенсорная крестовина -->
+    <div class="dpad" id="dpad">
+        <button type="button" class="up" data-dir="arrowup" aria-label="Вверх">▲</button>
+        <button type="button" class="left" data-dir="arrowleft" aria-label="Влево">◀</button>
+        <button type="button" class="right" data-dir="arrowright" aria-label="Вправо">▶</button>
+        <button type="button" class="down" data-dir="arrowdown" aria-label="Вниз">▼</button>
+    </div>
+
+<script>
+(function () {
+    "use strict";
+
+    // === Получаем элементы DOM ===
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const overlay = document.getElementById("overlay");
+    const finalScoreEl = document.getElementById("finalScore");
+    const startOverlay = document.getElementById("startOverlay");
+    const pauseOverlay = document.getElementById("pauseOverlay");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const resumeBtn = document.getElementById("resumeBtn");
+    const pauseRestartBtn = document.getElementById("pauseRestartBtn");
+    const difficultyOverlay = document.getElementById("difficultyOverlay");
+    const skinsOverlay = document.getElementById("skinsOverlay");
+    const playBtn = document.getElementById("playBtn");
+    const skinsBtn = document.getElementById("skinsBtn");
+    const diffBackBtn = document.getElementById("diffBackBtn");
+    const skinsBackBtn = document.getElementById("skinsBackBtn");
+    const cardBlue = document.getElementById("cardBlue");
+    const cardBlackP = document.getElementById("cardBlackP");
+    const blackPProgress = document.getElementById("blackPProgress");
+    const promoInput = document.getElementById("promoInput");
+    const promoBtn = document.getElementById("promoBtn");
+    const promoStatus = document.getElementById("promoStatus");
+
+    // === Настройки игры ===
+    const W = canvas.width;
+    const H = canvas.height;
+
+    // === Уровни сложности ===
+    // maxEnemies   — общий лимит живых врагов (красные + розовый)
+    // shooterAmmo  — патронов у розового врага
+    // enemySpeedMul — множитель скорости врагов
+    const DIFFICULTIES = {
+        normal: { name: "Обычный", maxEnemies: 14, shooterAmmo: 8,  enemySpeedMul: 1.0 },
+        hard:   { name: "Хардкор", maxEnemies: 24, shooterAmmo: 15, enemySpeedMul: 1.0 },
+        insane: { name: "Безумие", maxEnemies: 32, shooterAmmo: 22, enemySpeedMul: 1.2 }
+    };
+    let difficultyKey = "normal";
+    let cfg = DIFFICULTIES[difficultyKey];
+
+    // === Скины ===
+    const TOTAL_COINS_FOR_BLACKP = 50; // порог открытия «Чёрного куба P»
+    const SKINS = {
+        blue:    { name: "Синий квадрат" },
+        black_p: { name: "Чёрный куб P" }
+    };
+    let totalCoins = 0;         // всего монеток собрано за всё время (localStorage)
+    let selectedSkin = "blue";  // выбранный скин (localStorage)
+    let promoUnlocked = false;  // скин открыт промокодом (localStorage)
+
+    // Разблокирован ли «Чёрный куб P» (только по промокоду)
+    function isBlackPUnlocked() {
+        return promoUnlocked === true;
+    }
+
+    // Сохранение / загрузка прогресса
+    function loadProgress() {
+        try {
+            const tc = parseInt(localStorage.getItem("totalCoins"), 10);
+            if (!isNaN(tc) && tc >= 0) totalCoins = tc;
+
+            // Рекорд монет — единственный ключ bestScore
+            best = Number(localStorage.getItem("bestScore")) || 0;
+
+            // «Чёрный куб P» открывается только промокодом
+            promoUnlocked = (localStorage.getItem("promoBlackCubeUnlocked") === "true");
+
+            const sk = localStorage.getItem("selectedSkin");
+            if (sk && SKINS[sk]) selectedSkin = sk;
+
+            // Если промокод не активирован — сбрасываем скин на синий квадрат
+            if (!promoUnlocked) selectedSkin = "blue";
+        } catch (e) { /* localStorage может быть недоступен */ }
+    }
+
+    function saveProgress() {
+        try {
+            localStorage.setItem("totalCoins", String(totalCoins));
+            localStorage.setItem("selectedSkin", selectedSkin);
+            if (promoUnlocked) {
+                localStorage.setItem("promoBlackCubeUnlocked", "true");
+            }
+        } catch (e) { /* ignore */ }
+    }
+
+    const PLAYER_SIZE = 34;
+    const PLAYER_SPEED = 4.2;
+
+    const COIN_RADIUS = 11;
+
+    // Бонус «Щит»
+    const SHIELD_SIZE = COIN_RADIUS * 2;      // тот же размер, что и жёлтая монетка
+    const SHIELD_DURATION = 5;                // щит действует 5 секунд
+    const SHIELD_SPAWN_INTERVAL_MS = 20000;   // щит появляется раз в 20 секунд
+
+    const ENEMY_SIZE = 30;
+    const ENEMY_BASE_SPEED = 2.2;
+    const START_ENEMIES = 3;
+    const ENEMIES_PER_LEVEL = 2; // сколько врагов добавляется на каждые 5 очков
+    const SCORE_STEP = 5;         // шаг сложности
+
+    // Розовый враг с пистолетом
+    const SHOOTER_SIZE = 30;
+    const SHOOTER_FIRE_INTERVAL = 1.5;    // выстрел каждые 1.5 секунды
+    const PINK_SPAWN_INTERVAL_MS = 15000; // розовый враг появляется раз в 15 секунд
+    const BULLET_SPEED = 4.5;             // постоянная скорость пули
+    const BULLET_RADIUS = 5;
+
+    // Дробовик (подбираемый бонус)
+    const SHOTGUN_SIZE = 34;                // размер иконки пикапа
+    const SHOTGUN_PICKUP_AMMO = 5;          // патронов при подборе
+    const SHOTGUN_FIRE_INTERVAL = 0.9;      // пауза между выстрелами (сек)
+    const SHOTGUN_SPAWN_INTERVAL_MS = 25000; // пикап появляется раз в 25 секунд
+    const SHOTGUN_HIT_CHANCE = 0.65;        // вероятность попадания
+    const PLAYER_BULLET_SPEED = 12;         // скорость снаряда дробовика (px/кадр)
+
+    // === Состояние игры ===
+    let player;
+    let coins;
+    let enemies;
+    let particles;
+    let score;
+    let best = 0;
+    let running;
+    let lastTime;
+    let animationId;
+    let gameStarted = false;   // была ли выбрана сложность и начата игра
+    let paused = false;        // активна ли пауза
+
+    // Бонус «Щит»
+    let shield;                // зелёный квадрат на поле (или null)
+    let shieldTime;            // оставшееся время действия щита (сек)
+    let shieldSpawnTimerMs;    // накопленное время до появления щита (мс)
+
+    // Розовые враги с пистолетом и их пули
+    let shooters;
+    let bullets;
+    let pinkSpawnTimerMs;      // накопленное время до появления розового врага (мс)
+
+    // Дробовик
+    let shotgun;                // пикап на поле (или null)
+    let shotgunAmmo;            // патроны у игрока
+    let shotgunSpawnTimerMs;    // накопленное время до появления пикапа (мс)
+    let shotgunFireCooldownMs;  // пауза до следующего авто-выстрела (мс)
+    let pellets;                // веер дроби (визуальный эффект)
+    let missTexts;              // всплывающие надписи «Мимо!»
+    let playerBullets;          // видимые снаряды дробовика
+
+    // === Аудио (Web Audio API, без внешних файлов) ===
+    let audioCtx = null;
+
+    function getAudioContext() {
+        if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) audioCtx = new AC();
+        }
+        // Контекст создаётся «спящим» и включается после первого жеста пользователя
+        if (audioCtx && audioCtx.state === "suspended") {
+            audioCtx.resume();
+        }
+        return audioCtx;
+    }
+
+    // Короткий «звон» при сборе монетки
+    function playCoinSound() {
+        const ac = getAudioContext();
+        if (!ac) return;
+        const now = ac.currentTime;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.exponentialRampToValueAtTime(1320, now + 0.09);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+    }
+
+    // Нисходящий сигнал проигрыша
+    function playGameOverSound() {
+        const ac = getAudioContext();
+        if (!ac) return;
+        const now = ac.currentTime;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.exponentialRampToValueAtTime(110, now + 0.5);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.22, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.6);
+    }
+
+    // Короткий приятный сигнал подбора щита (две ноты вверх)
+    function playShieldSound() {
+        const ac = getAudioContext();
+        if (!ac) return;
+        const now = ac.currentTime;
+        [660, 990].forEach(function (freq, idx) {
+            const osc = ac.createOscillator();
+            const gain = ac.createGain();
+            osc.type = "sine";
+            const start = now + idx * 0.08;
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.0001, start);
+            gain.gain.exponentialRampToValueAtTime(0.16, start + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
+            osc.connect(gain);
+            gain.connect(ac.destination);
+            osc.start(start);
+            osc.stop(start + 0.3);
+        });
+    }
+
+    // Тихий «выстрел» розового врага
+    function playShotSound() {
+        const ac = getAudioContext();
+        if (!ac) return;
+        const now = ac.currentTime;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = "square";
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(180, now + 0.12);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.07, now + 0.005);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.16);
+    }
+
+    // «Взрыв» при уничтожении розового врага рикошетом
+    function playShooterDestroySound() {
+        const ac = getAudioContext();
+        if (!ac) return;
+        const now = ac.currentTime;
+
+        // Короткий шумовой всплеск
+        const bufferSize = Math.floor(ac.sampleRate * 0.25);
+        const buffer = ac.createBuffer(1, bufferSize, ac.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 2);
+        }
+        const noise = ac.createBufferSource();
+        noise.buffer = buffer;
+        const noiseGain = ac.createGain();
+        noiseGain.gain.setValueAtTime(0.25, now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+        noise.connect(noiseGain);
+        noiseGain.connect(ac.destination);
+        noise.start(now);
+
+        // Низкий нисходящий тон
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(300, now);
+        osc.frequency.exponentialRampToValueAtTime(70, now + 0.3);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.2, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.34);
+    }
+
+    // Звук выстрела дробовика
+    function playShotgunSound() {
+        try {
+        const ac = getAudioContext();
+        if (!ac) return;
+        const now = ac.currentTime;
+
+        // Резкий шумовой хлопок
+        const bufferSize = Math.floor(ac.sampleRate * 0.18);
+        const buffer = ac.createBuffer(1, bufferSize, ac.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.5);
+        }
+        const noise = ac.createBufferSource();
+        noise.buffer = buffer;
+        const noiseGain = ac.createGain();
+        noiseGain.gain.setValueAtTime(0.3, now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+        noise.connect(noiseGain);
+        noiseGain.connect(ac.destination);
+        noise.start(now);
+
+        // Низкий «бум»
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = "square";
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(60, now + 0.15);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.2);
+        } catch (e) { /* звук не должен ронять игровой цикл */ }
+    }
+
+    // === Ввод ===
+    const keys = {};
+
+    function handleKeyDown(e) {
+        // Не перехватываем клавиши, когда фокус в поле ввода
+        if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
+            return;
+        }
+        const k = e.key.toLowerCase();
+        // Пауза по клавишам P / Escape
+        if (k === "p" || k === "escape") {
+            e.preventDefault();
+            togglePause();
+            return;
+        }
+        keys[k] = true;
+        // предотвращаем прокрутку страницы стрелками
+        if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) {
+            e.preventDefault();
+        }
+    }
+
+    function handleKeyUp(e) {
+        keys[e.key.toLowerCase()] = false;
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+
+    // === Сенсорное управление (крестовина) ===
+    const dpadButtons = document.querySelectorAll(".dpad button");
+    dpadButtons.forEach(function (btn) {
+        const dir = btn.dataset.dir;
+
+        function press(e) {
+            e.preventDefault();
+            keys[dir] = true;
+            btn.classList.add("active");
+            if (btn.setPointerCapture && e.pointerId !== undefined) {
+                try { btn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+            }
+        }
+
+        function release() {
+            keys[dir] = false;
+            btn.classList.remove("active");
+        }
+
+        btn.addEventListener("pointerdown", press);
+        btn.addEventListener("pointerup", release);
+        btn.addEventListener("pointercancel", release);
+        btn.addEventListener("pointerleave", release);
+        btn.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    });
+
+    // Страховка: если устройство сенсорное — показываем крестовину даже вне медиазапроса
+    if (("ontouchstart" in window) || navigator.maxTouchPoints > 0) {
+        document.body.classList.add("has-touch");
+    }
+
+    // === Утилиты ===
+    function randomBetween(min, max) {
+        return Math.random() * (max - min) + min;
+    }
+
+    function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    // Прямоугольное пересечение (по осям)
+    function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+        return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+    }
+
+    // Круг vs прямоугольник (для монеток)
+    function circleRectOverlap(cx, cy, r, rx, ry, rw, rh) {
+        const nearestX = clamp(cx, rx, rx + rw);
+        const nearestY = clamp(cy, ry, ry + rh);
+        const dx = cx - nearestX;
+        const dy = cy - nearestY;
+        return dx * dx + dy * dy <= r * r;
+    }
+
+    // === Создание объектов ===
+    function createPlayer() {
+        return {
+            x: W / 2 - PLAYER_SIZE / 2,
+            y: H / 2 - PLAYER_SIZE / 2,
+            size: PLAYER_SIZE,
+            speed: PLAYER_SPEED
+        };
+    }
+
+    function spawnCoin() {
+        const margin = COIN_RADIUS + 6;
+        return {
+            x: randomBetween(margin, W - margin),
+            y: randomBetween(margin, H - margin),
+            r: COIN_RADIUS,
+            pulse: Math.random() * Math.PI * 2 // фаза анимации
+        };
+    }
+
+    function spawnEnemy(existing) {
+        // Спавним врага вдали от игрока
+        let x, y, tries = 0;
+        do {
+            x = randomBetween(ENEMY_SIZE, W - ENEMY_SIZE * 2);
+            y = randomBetween(ENEMY_SIZE, H - ENEMY_SIZE * 2);
+            tries++;
+        } while (
+            player &&
+            rectsOverlap(x, y, ENEMY_SIZE, ENEMY_SIZE,
+                player.x, player.y, player.size, player.size) &&
+            tries < 30
+        );
+
+        // Случайное направление движения
+        const angle = Math.random() * Math.PI * 2;
+        const speed = (ENEMY_BASE_SPEED + Math.random() * 0.8) * cfg.enemySpeedMul;
+        return {
+            x: x,
+            y: y,
+            size: ENEMY_SIZE,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed
+        };
+    }
+
+    // Общий поиск свободной точки для бонуса (учитывает игрока и другой бонус)
+    function findFreePickupPosition(otherItem) {
+        const margin = SHOTGUN_SIZE / 2 + 6;
+        const minBetween = Math.min(W, H) * 0.45; // минимум между щитом и дробовиком
+        const minFromPlayer = 120;                // минимум от игрока
+        let best = null;
+        let bestScore = -Infinity;
+
+        for (let attempt = 0; attempt < 40; attempt++) {
+            const x = randomBetween(margin, W - margin);
+            const y = randomBetween(margin, H - margin);
+
+            const dPlayer = player
+                ? Math.hypot(x - (player.x + player.size / 2),
+                             y - (player.y + player.size / 2))
+                : Infinity;
+            const dOther = otherItem
+                ? Math.hypot(x - otherItem.x, y - otherItem.y)
+                : Infinity;
+
+            if (dPlayer >= minFromPlayer && dOther >= minBetween) {
+                return { x: x, y: y };
+            }
+
+            // Если идеальная точка не найдена — запоминаем самую удалённую
+            const score = Math.min(dPlayer, dOther);
+            if (score > bestScore) {
+                bestScore = score;
+                best = { x: x, y: y };
+            }
+        }
+        return best;
+    }
+
+    function spawnShield() {
+        const pos = findFreePickupPosition(shotgun);
+        return {
+            x: pos.x,
+            y: pos.y,
+            size: SHIELD_SIZE,
+            pulse: Math.random() * Math.PI * 2 // фаза анимации
+        };
+    }
+
+    function spawnShooter() {
+        let x, y, tries = 0;
+        do {
+            x = randomBetween(SHOOTER_SIZE, W - SHOOTER_SIZE * 2);
+            y = randomBetween(SHOOTER_SIZE, H - SHOOTER_SIZE * 2);
+            tries++;
+        } while (
+            player &&
+            rectsOverlap(x, y, SHOOTER_SIZE, SHOOTER_SIZE,
+                player.x, player.y, player.size, player.size) &&
+            tries < 30
+        );
+        return {
+            x: x,
+            y: y,
+            size: SHOOTER_SIZE,
+            ammo: cfg.shooterAmmo,
+            fireTimer: SHOOTER_FIRE_INTERVAL,
+            vx: 0,
+            vy: 0,
+            aim: 0,
+            alive: true
+        };
+    }
+
+    // === Логика сложности ===
+    function enemiesTargetCount() {
+        return START_ENEMIES + Math.floor(score / SCORE_STEP) * ENEMIES_PER_LEVEL;
+    }
+
+    // Общее число живых врагов (красные + розовые)
+    function liveEnemyCount() {
+        return enemies.length + shooters.length;
+    }
+
+    // === Инициализация / сброс ===
+    function resetGame() {
+        player = createPlayer();
+        coins = [spawnCoin()];
+        enemies = [];
+        shooters = [];
+        bullets = [];
+        particles = [];
+        shield = null;
+        shieldTime = 0;
+        shieldSpawnTimerMs = 0; // таймеры сбрасываются в 0
+        pinkSpawnTimerMs = 0;
+        shotgun = null;
+        shotgunAmmo = 0;
+        shotgunSpawnTimerMs = 0;
+        shotgunFireCooldownMs = 0;
+        pellets = [];
+        missTexts = [];
+        playerBullets = [];
+        score = 0;
+        running = true;
+        lastTime = 0;
+
+        for (let i = 0; i < START_ENEMIES; i++) {
+            enemies.push(spawnEnemy(enemies));
+        }
+
+        scoreEl.textContent = "0";
+        overlay.classList.remove("show");
+        pauseOverlay.classList.remove("show");
+        startOverlay.classList.remove("show");
+        difficultyOverlay.classList.remove("show");
+        skinsOverlay.classList.remove("show");
+        paused = false;
+
+        // Сбрасываем зажатые клавиши
+        for (const k in keys) {
+            keys[k] = false;
+        }
+    }
+
+    // === Обновление ===
+    function update(dt) {
+        if (!running || paused) return;
+
+        updateParticles(dt);
+
+        // --- Движение игрока ---
+        let dx = 0;
+        let dy = 0;
+
+        if (keys["arrowleft"] || keys["a"] || keys["ф"]) dx -= 1;
+        if (keys["arrowright"] || keys["d"] || keys["в"]) dx += 1;
+        if (keys["arrowup"] || keys["w"] || keys["ц"]) dy -= 1;
+        if (keys["arrowdown"] || keys["s"] || keys["ы"]) dy += 1;
+
+        // Нормализация диагонального движения
+        if (dx !== 0 && dy !== 0) {
+            const inv = 1 / Math.sqrt(2);
+            dx *= inv;
+            dy *= inv;
+        }
+
+        player.x = clamp(player.x + dx * player.speed * dt, 0, W - player.size);
+        player.y = clamp(player.y + dy * player.speed * dt, 0, H - player.size);
+
+        // --- Движение врагов ---
+        for (const e of enemies) {
+            e.x += e.vx * dt;
+            e.y += e.vy * dt;
+
+            // Отскок от стен
+            if (e.x <= 0) {
+                e.x = 0;
+                e.vx = Math.abs(e.vx);
+            } else if (e.x + e.size >= W) {
+                e.x = W - e.size;
+                e.vx = -Math.abs(e.vx);
+            }
+
+            if (e.y <= 0) {
+                e.y = 0;
+                e.vy = Math.abs(e.vy);
+            } else if (e.y + e.size >= H) {
+                e.y = H - e.size;
+                e.vy = -Math.abs(e.vy);
+            }
+        }
+
+        // --- Розовые враги с пистолетом ---
+        updateShooters(dt);
+
+        // --- Бонус «Щит» (появление, подбор, таймер) ---
+        updateShield(dt);
+
+        // --- Проверка столкновения с врагами ---
+        for (const e of enemies) {
+            if (rectsOverlap(player.x, player.y, player.size, player.size,
+                    e.x, e.y, e.size, e.size)) {
+                if (shieldTime <= 0) {
+                    gameOver();
+                    return;
+                }
+                // При активном щите столкновение безопасно — отталкиваем врага
+                const cx = player.x + player.size / 2;
+                const cy = player.y + player.size / 2;
+                const ex = e.x + e.size / 2;
+                const ey = e.y + e.size / 2;
+                const ddx = ex - cx;
+                const ddy = ey - cy;
+                const len = Math.hypot(ddx, ddy) || 1;
+                e.x = clamp(e.x + (ddx / len) * 3, 0, W - e.size);
+                e.y = clamp(e.y + (ddy / len) * 3, 0, H - e.size);
+            }
+        }
+
+        // --- Столкновение игрока с розовым стрелком ---
+        for (const s of shooters) {
+            if (rectsOverlap(player.x, player.y, player.size, player.size,
+                    s.x, s.y, s.size, s.size)) {
+                if (shieldTime <= 0) {
+                    gameOver();
+                    return;
+                }
+                const scx = player.x + player.size / 2;
+                const scy = player.y + player.size / 2;
+                const sex = s.x + s.size / 2;
+                const sey = s.y + s.size / 2;
+                const sddx = sex - scx;
+                const sddy = sey - scy;
+                const slen = Math.hypot(sddx, sddy) || 1;
+                s.x = clamp(s.x + (sddx / slen) * 3, 0, W - s.size);
+                s.y = clamp(s.y + (sddy / slen) * 3, 0, H - s.size);
+            }
+        }
+
+        // --- Проверка сбора монеток ---
+        for (let i = 0; i < coins.length; i++) {
+            const c = coins[i];
+            if (circleRectOverlap(c.x, c.y, c.r,
+                    player.x, player.y, player.size, player.size)) {
+                coins.splice(i, 1);
+                i--;
+                score += 1;
+                scoreEl.textContent = score;
+
+                // Копим общее число собранных монеток (для скинов)
+                totalCoins += 1;
+                saveProgress();
+                updateSkinsUI();
+
+                // Вспышка частиц и звук сбора
+                spawnParticles(c.x, c.y);
+                playCoinSound();
+
+                // Обновляем рекорд (сразу сохраняем в localStorage)
+                if (score > best) {
+                    best = score;
+                    bestEl.textContent = best;
+                    try { localStorage.setItem("bestScore", String(best)); } catch (e) { /* ignore */ }
+                }
+
+                // Добавляем врагов по мере роста счёта (с учётом общего лимита)
+                if (enemies.length < enemiesTargetCount() && liveEnemyCount() < cfg.maxEnemies) {
+                    enemies.push(spawnEnemy(enemies));
+                }
+
+                // Спавним новую монетку
+                coins.push(spawnCoin());
+            }
+        }
+
+        // --- Пули розовых врагов ---
+        updateBullets(dt);
+
+        // --- Дробовик (появление, подбор, авто-стрельба) ---
+        updateShotgun(dt);
+
+        // --- Снаряды дробовика ---
+        updatePlayerBullets(dt);
+    }
+
+    // === Логика бонуса «Щит» ===
+    function updateShield(dt) {
+        const dtSec = dt / 60;
+
+        // Убывание времени действия щита
+        if (shieldTime > 0) {
+            shieldTime -= dtSec;
+            if (shieldTime < 0) shieldTime = 0;
+        }
+
+        // Щит появляется раз в 6 секунд, если его нет на поле и он не активен на игроке
+        shieldSpawnTimerMs += dtSec * 1000;
+        if (shieldSpawnTimerMs >= SHIELD_SPAWN_INTERVAL_MS) {
+            shieldSpawnTimerMs = 0;
+            if (!shield && shieldTime <= 0) {
+                shield = spawnShield();
+            }
+        }
+
+        // Подбор бонуса игроком
+        if (shield) {
+            const sx = shield.x - shield.size / 2;
+            const sy = shield.y - shield.size / 2;
+            if (rectsOverlap(player.x, player.y, player.size, player.size,
+                    sx, sy, shield.size, shield.size)) {
+                shield = null;
+                shieldTime = SHIELD_DURATION;
+                playShieldSound();
+                spawnParticles(player.x + player.size / 2,
+                    player.y + player.size / 2, ["#39e06a", "#b6ffcf"]);
+            }
+        }
+    }
+
+    // === Логика розовых врагов с пистолетом ===
+    function updateShooters(dt) {
+        const dtSec = dt / 60;
+
+        // Розовый враг появляется раз в 6 секунд, если живого сейчас нет на поле
+        pinkSpawnTimerMs += dtSec * 1000;
+        if (pinkSpawnTimerMs >= PINK_SPAWN_INTERVAL_MS) {
+            pinkSpawnTimerMs = 0;
+            if (shooters.length === 0 && liveEnemyCount() < cfg.maxEnemies) {
+                shooters.push(spawnShooter());
+            }
+        }
+
+        for (const s of shooters) {
+            // Прицел всегда смотрит на игрока
+            const cx = s.x + s.size / 2;
+            const cy = s.y + s.size / 2;
+            const pcx = player.x + player.size / 2;
+            const pcy = player.y + player.size / 2;
+            s.aim = Math.atan2(pcy - cy, pcx - cx);
+
+            if (s.ammo > 0) {
+                // Пока есть патроны — стоит на месте и периодически стреляет
+                s.fireTimer -= dtSec;
+                if (s.fireTimer <= 0) {
+                    s.fireTimer = SHOOTER_FIRE_INTERVAL;
+                    fireBullet(s);
+                    s.ammo -= 1;
+                }
+            } else {
+                // Патроны кончились — двигается туда-сюда, как обычный враг
+                if (s.vx === 0 && s.vy === 0) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = (ENEMY_BASE_SPEED + Math.random() * 0.8) * cfg.enemySpeedMul;
+                    s.vx = Math.cos(angle) * speed;
+                    s.vy = Math.sin(angle) * speed;
+                }
+                s.x += s.vx * dt;
+                s.y += s.vy * dt;
+
+                if (s.x <= 0) {
+                    s.x = 0;
+                    s.vx = Math.abs(s.vx);
+                } else if (s.x + s.size >= W) {
+                    s.x = W - s.size;
+                    s.vx = -Math.abs(s.vx);
+                }
+                if (s.y <= 0) {
+                    s.y = 0;
+                    s.vy = Math.abs(s.vy);
+                } else if (s.y + s.size >= H) {
+                    s.y = H - s.size;
+                    s.vy = -Math.abs(s.vy);
+                }
+            }
+        }
+    }
+
+    // Выстрел: пуля запоминает направление на игрока и летит по прямой (без самонаведения)
+    function fireBullet(s) {
+        const cx = s.x + s.size / 2;
+        const cy = s.y + s.size / 2;
+        const pcx = player.x + player.size / 2;
+        const pcy = player.y + player.size / 2;
+        let ddx = pcx - cx;
+        let ddy = pcy - cy;
+        const len = Math.hypot(ddx, ddy) || 1;
+        ddx /= len;
+        ddy /= len;
+
+        const offset = s.size / 2 + BULLET_RADIUS + 1;
+        bullets.push({
+            x: cx + ddx * offset,
+            y: cy + ddy * offset,
+            vx: ddx * BULLET_SPEED,
+            vy: ddy * BULLET_SPEED,
+            r: BULLET_RADIUS,
+            shooter: s,
+            ricochet: false
+        });
+        playShotSound();
+    }
+
+    function updateBullets(dt) {
+        for (let i = bullets.length - 1; i >= 0; i--) {
+            const b = bullets[i];
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+
+            // Попадание в игрока
+            if (!b.ricochet &&
+                circleRectOverlap(b.x, b.y, b.r,
+                    player.x, player.y, player.size, player.size)) {
+                if (shieldTime > 0) {
+                    // Щит: пуля рикошетит обратно в стрелка
+                    if (b.shooter && b.shooter.alive) {
+                        const scx = b.shooter.x + b.shooter.size / 2;
+                        const scy = b.shooter.y + b.shooter.size / 2;
+                        let ddx = scx - b.x;
+                        let ddy = scy - b.y;
+                        const len = Math.hypot(ddx, ddy) || 1;
+                        ddx /= len;
+                        ddy /= len;
+                        b.vx = ddx * BULLET_SPEED * 1.5;
+                        b.vy = ddy * BULLET_SPEED * 1.5;
+                        b.ricochet = true;
+                        b.x += ddx * (b.r + 3);
+                        b.y += ddy * (b.r + 3);
+                    } else {
+                        bullets.splice(i, 1);
+                    }
+                } else {
+                    // Без щита — проигрыш
+                    bullets.splice(i, 1);
+                    gameOver();
+                    return;
+                }
+                continue;
+            }
+
+            // Рикошетная пуля уничтожает своего стрелка
+            if (b.ricochet && b.shooter && b.shooter.alive &&
+                circleRectOverlap(b.x, b.y, b.r,
+                    b.shooter.x, b.shooter.y, b.shooter.size, b.shooter.size)) {
+                destroyShooter(b.shooter);
+                bullets.splice(i, 1);
+                continue;
+            }
+
+            // Удаление пули за пределами поля
+            if (b.x < -30 || b.x > W + 30 || b.y < -30 || b.y > H + 30) {
+                bullets.splice(i, 1);
+            }
+        }
+    }
+
+    function destroyShooter(s) {
+        s.alive = false;
+        spawnParticles(s.x + s.size / 2, s.y + s.size / 2,
+            ["#ff77d0", "#ffd1ec", "#ffffff"]);
+        playShooterDestroySound();
+
+        const idx = shooters.indexOf(s);
+        if (idx !== -1) {
+            shooters.splice(idx, 1);
+        }
+        for (const b of bullets) {
+            if (b.shooter === s) {
+                b.shooter = null;
+            }
+        }
+    }
+
+    // === Дробовик ===
+    function spawnShotgun() {
+        const pos = findFreePickupPosition(shield);
+        return {
+            x: pos.x,
+            y: pos.y,
+            size: SHOTGUN_SIZE,
+            pulse: Math.random() * Math.PI * 2 // фаза анимации
+        };
+    }
+
+    function updateShotgun(dt) {
+        const dtMs = dt * (1000 / 60);
+
+        // Пикап появляется раз в 6 секунд, если его нет и у игрока нет патронов
+        shotgunSpawnTimerMs += dtMs;
+        if (shotgunSpawnTimerMs >= SHOTGUN_SPAWN_INTERVAL_MS) {
+            shotgunSpawnTimerMs = 0;
+            if (!shotgun && shotgunAmmo <= 0) {
+                shotgun = spawnShotgun();
+            }
+        }
+
+        // Подбор пикапа
+        if (shotgun) {
+            const sx = shotgun.x - shotgun.size / 2;
+            const sy = shotgun.y - shotgun.size / 2;
+            if (rectsOverlap(player.x, player.y, player.size, player.size,
+                    sx, sy, shotgun.size, shotgun.size)) {
+                shotgun = null;
+                shotgunAmmo = SHOTGUN_PICKUP_AMMO;
+                shotgunFireCooldownMs = 250; // первый выстрел через 0.25 с
+                playShieldSound();
+                spawnParticles(player.x + player.size / 2,
+                    player.y + player.size / 2, ["#ffd23f", "#c9d2e0"]);
+            }
+        }
+
+        // Авто-стрельба: строго не более ОДНОГО выстрела за кадр (обычный if)
+        if (shotgunAmmo > 0) {
+            shotgunFireCooldownMs -= dtMs;
+            if (shotgunFireCooldownMs <= 0 && liveEnemyCount() > 0) {
+                fireShotgun();
+            }
+        }
+
+        updatePellets(dt);
+        updateMissTexts(dt);
+    }
+
+    function fireShotgun() {
+        const target = findNearestEnemy();
+        if (!target) return;
+
+        const pcx = player.x + player.size / 2;
+        const pcy = player.y + player.size / 2;
+        const tcx = target.obj.x + target.obj.size / 2;
+        const tcy = target.obj.y + target.obj.size / 2;
+        const dist = Math.hypot(tcx - pcx, tcy - pcy);
+
+        // Нет цели или нулевая дистанция — пропускаем выстрел (без деления на ноль)
+        if (!(dist > 0.001)) return;
+
+        shotgunAmmo -= 1;
+        shotgunFireCooldownMs = SHOTGUN_FIRE_INTERVAL * 1000;
+
+        const baseAngle = Math.atan2(tcy - pcy, tcx - pcx);
+        const isHit = Math.random() < SHOTGUN_HIT_CHANCE;
+
+        // При промахе отклоняем вектор на 14–22 градуса влево или вправо
+        let angle = baseAngle;
+        if (!isHit) {
+            const deg = 14 + Math.random() * 8;
+            const sign = Math.random() < 0.5 ? -1 : 1;
+            angle = baseAngle + sign * deg * (Math.PI / 180);
+        }
+
+        // Видимый снаряд, летящий строго по прямой
+        playerBullets.push({
+            x: pcx,
+            y: pcy,
+            sx: pcx,
+            sy: pcy,
+            vx: Math.cos(angle) * PLAYER_BULLET_SPEED,
+            vy: Math.sin(angle) * PLAYER_BULLET_SPEED,
+            isHit: isHit,
+            target: target,
+            hitX: tcx,
+            hitY: tcy,
+            d0: dist,
+            resolved: false
+        });
+
+        playShotgunSound();
+        spawnPellets(pcx, pcy, baseAngle);
+    }
+
+    function updatePlayerBullets(dt) {
+        for (let i = playerBullets.length - 1; i >= 0; i--) {
+            const b = playerBullets[i];
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+
+            // Касание цели — уничтожаем
+            if (b.isHit && isEnemyAlive(b.target) &&
+                rectsOverlap(b.x - 3, b.y - 3, 6, 6,
+                    b.target.obj.x, b.target.obj.y,
+                    b.target.obj.size, b.target.obj.size)) {
+                destroyEnemy(b.target);
+                b.resolved = true;
+                playerBullets.splice(i, 1);
+                continue;
+            }
+
+            const traveled = Math.hypot(b.x - b.sx, b.y - b.sy);
+
+            // Долёт до точки попадания
+            if (!b.resolved && traveled >= b.d0) {
+                b.resolved = true;
+                if (b.isHit) {
+                    destroyEnemy(b.target);
+                } else if (b.target && b.target.obj) {
+                    addMissText(b.hitX, b.hitY - b.target.obj.size / 2 - 10);
+                }
+                playerBullets.splice(i, 1);
+                continue;
+            }
+
+            // Удаление за пределами поля
+            if (b.x < -40 || b.x > W + 40 || b.y < -40 || b.y > H + 40) {
+                playerBullets.splice(i, 1);
+            }
+        }
+    }
+
+    function drawPlayerBullets() {
+        for (const b of playerBullets) {
+            // Яркий след
+            ctx.strokeStyle = "#fff3b0";
+            ctx.shadowColor = "rgba(255, 210, 63, 0.9)";
+            ctx.shadowBlur = 12;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(b.x - b.vx * 2.5, b.y - b.vy * 2.5);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+
+            // Ядро снаряда
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+    }
+
+    function findNearestEnemy() {
+        const pcx = player.x + player.size / 2;
+        const pcy = player.y + player.size / 2;
+        let best = null;
+        let bestDist = Infinity;
+
+        for (const e of enemies) {
+            const dx = (e.x + e.size / 2) - pcx;
+            const dy = (e.y + e.size / 2) - pcy;
+            const d = dx * dx + dy * dy;
+            if (d < bestDist) {
+                bestDist = d;
+                best = { obj: e, isShooter: false };
+            }
+        }
+        for (const s of shooters) {
+            const dx = (s.x + s.size / 2) - pcx;
+            const dy = (s.y + s.size / 2) - pcy;
+            const d = dx * dx + dy * dy;
+            if (d < bestDist) {
+                bestDist = d;
+                best = { obj: s, isShooter: true };
+            }
+        }
+        return best;
+    }
+
+    function isEnemyAlive(target) {
+        if (!target || !target.obj) return false;
+        return target.isShooter
+            ? shooters.indexOf(target.obj) !== -1
+            : enemies.indexOf(target.obj) !== -1;
+    }
+
+    function destroyEnemy(target) {
+        if (!isEnemyAlive(target)) return;
+        const obj = target.obj;
+        if (target.isShooter) {
+            destroyShooter(obj);
+        } else {
+            const idx = enemies.indexOf(obj);
+            if (idx !== -1) {
+                enemies.splice(idx, 1);
+            }
+            spawnParticles(obj.x + obj.size / 2, obj.y + obj.size / 2,
+                ["#ff3c50", "#ffb0ba", "#ffffff"]);
+            playShooterDestroySound();
+        }
+    }
+
+    // Короткий веер дроби
+    function spawnPellets(x, y, angle) {
+        const count = 6;
+        for (let i = 0; i < count; i++) {
+            const spread = (i / (count - 1) - 0.5) * 0.7; // ±0.35 рад
+            const a = angle + spread;
+            const speed = 6 + Math.random() * 3;
+            pellets.push({
+                x: x,
+                y: y,
+                vx: Math.cos(a) * speed,
+                vy: Math.sin(a) * speed,
+                life: 1,
+                decay: 0.08
+            });
+        }
+    }
+
+    function updatePellets(dt) {
+        for (let i = pellets.length - 1; i >= 0; i--) {
+            const p = pellets[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vx *= Math.pow(0.9, dt);
+            p.vy *= Math.pow(0.9, dt);
+            p.life -= p.decay * dt;
+            if (p.life <= 0) {
+                pellets.splice(i, 1);
+            }
+        }
+    }
+
+    function drawPellets() {
+        for (const p of pellets) {
+            ctx.globalAlpha = Math.max(p.life, 0);
+            ctx.fillStyle = "#ffe9a8";
+            ctx.shadowColor = "rgba(255, 220, 120, 0.9)";
+            ctx.shadowBlur = 8;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+    }
+
+    function addMissText(x, y) {
+        missTexts.push({ x: x, y: y, life: 1 });
+    }
+
+    function updateMissTexts(dt) {
+        for (let i = missTexts.length - 1; i >= 0; i--) {
+            const m = missTexts[i];
+            m.y -= 0.4 * dt;
+            m.life -= 0.02 * dt;
+            if (m.life <= 0) {
+                missTexts.splice(i, 1);
+            }
+        }
+    }
+
+    function drawMissTexts() {
+        ctx.font = "bold 16px 'Segoe UI', Arial, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (const m of missTexts) {
+            ctx.globalAlpha = Math.max(m.life, 0);
+            ctx.fillStyle = "#ffd23f";
+            ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+            ctx.shadowBlur = 6;
+            ctx.fillText("Мимо!", m.x, m.y);
+        }
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+        ctx.textAlign = "start";
+        ctx.textBaseline = "alphabetic";
+    }
+
+    // Заметная иконка пикапа дробовика (ствол и приклад)
+    function drawShotgunPickup() {
+        if (!shotgun) return;
+        shotgun.pulse += 0.1;
+        const s = 1 + Math.sin(shotgun.pulse) * 0.08;
+
+        ctx.save();
+        ctx.translate(shotgun.x, shotgun.y);
+        ctx.scale(s, s);
+        ctx.shadowColor = "rgba(255, 210, 63, 0.9)";
+        ctx.shadowBlur = 16;
+        // Приклад (коричневый)
+        ctx.fillStyle = "#8b5a2b";
+        ctx.fillRect(-SHOTGUN_SIZE * 0.45, -4, SHOTGUN_SIZE * 0.32, 11);
+        // Ствол (тёмный)
+        ctx.fillStyle = "#2b2f3a";
+        ctx.fillRect(-SHOTGUN_SIZE * 0.15, -3, SHOTGUN_SIZE * 0.62, 6);
+        ctx.fillRect(-SHOTGUN_SIZE * 0.15, 2, SHOTGUN_SIZE * 0.62, 4);
+        ctx.shadowBlur = 0;
+        // Блик на дуле
+        ctx.fillStyle = "#c9d2e0";
+        ctx.fillRect(SHOTGUN_SIZE * 0.42, -2, 4, 4);
+        ctx.restore();
+    }
+
+    // Маленький дробовик и счётчик патронов у игрока
+    function drawPlayerShotgun() {
+        if (shotgunAmmo <= 0) return;
+        const px = player.x + player.size + 6;
+        const py = player.y - 4;
+
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.fillStyle = "#8b5a2b";
+        ctx.fillRect(0, -2, 9, 8);
+        ctx.fillStyle = "#2b2f3a";
+        ctx.fillRect(9, -2, 16, 4);
+        ctx.restore();
+
+        ctx.fillStyle = "#ffd23f";
+        ctx.font = "bold 14px 'Segoe UI', Arial, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText("×" + shotgunAmmo, px + 28, py + 1);
+        ctx.textAlign = "start";
+        ctx.textBaseline = "alphabetic";
+    }
+
+    // === Отрисовка ===
+    function draw() {
+        // Фон
+        ctx.fillStyle = "#101828";
+        ctx.fillRect(0, 0, W, H);
+
+        // Сетка
+        ctx.strokeStyle = "rgba(255,255,255,0.04)";
+        ctx.lineWidth = 1;
+        const grid = 40;
+        for (let x = 0; x <= W; x += grid) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, H);
+            ctx.stroke();
+        }
+        for (let y = 0; y <= H; y += grid) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(W, y);
+            ctx.stroke();
+        }
+
+        // Монетки
+        for (const c of coins) {
+            c.pulse += 0.08;
+            const scale = 1 + Math.sin(c.pulse) * 0.12;
+
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, c.r * scale, 0, Math.PI * 2);
+            ctx.fillStyle = "#ffd23f";
+            ctx.shadowColor = "rgba(255, 210, 63, 0.8)";
+            ctx.shadowBlur = 16;
+            ctx.fill();
+
+            // Внутренний блик
+            ctx.beginPath();
+            ctx.arc(c.x - c.r * 0.3, c.y - c.r * 0.3, c.r * 0.32, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255,255,255,0.7)";
+            ctx.shadowBlur = 0;
+            ctx.fill();
+        }
+
+        // Враги
+        for (const e of enemies) {
+            ctx.shadowColor = "rgba(255, 60, 80, 0.6)";
+            ctx.shadowBlur = 14;
+            ctx.fillStyle = "#ff3c50";
+            roundRect(e.x, e.y, e.size, e.size, 6);
+            ctx.fill();
+
+            // Глаза
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = "rgba(0,0,0,0.55)";
+            ctx.beginPath();
+            ctx.arc(e.x + e.size * 0.32, e.y + e.size * 0.38, 3.2, 0, Math.PI * 2);
+            ctx.arc(e.x + e.size * 0.68, e.y + e.size * 0.38, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Розовые враги с пистолетом
+        for (const s of shooters) {
+            ctx.shadowColor = "rgba(255, 105, 192, 0.6)";
+            ctx.shadowBlur = 14;
+            ctx.fillStyle = "#ff69c0";
+            roundRect(s.x, s.y, s.size, s.size, 6);
+            ctx.fill();
+
+            // Глаза
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = "rgba(0,0,0,0.55)";
+            ctx.beginPath();
+            ctx.arc(s.x + s.size * 0.32, s.y + s.size * 0.38, 3.2, 0, Math.PI * 2);
+            ctx.arc(s.x + s.size * 0.68, s.y + s.size * 0.38, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Пистолет, направленный на игрока (пока есть патроны)
+            if (s.ammo > 0) {
+                drawPistol(s);
+            }
+        }
+
+        // Бонус «Щит» (зелёный квадрат)
+        if (shield) {
+            shield.pulse += 0.1;
+            const s = 1 + Math.sin(shield.pulse) * 0.08;
+            const side = shield.size * s;
+            ctx.shadowColor = "rgba(57, 224, 106, 0.9)";
+            ctx.shadowBlur = 18;
+            ctx.fillStyle = "#39e06a";
+            roundRect(shield.x - side / 2, shield.y - side / 2, side, side, 5);
+            ctx.fill();
+
+            // Блик
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = "rgba(255,255,255,0.35)";
+            roundRect(shield.x - side / 2 + 3, shield.y - side / 2 + 3, side - 6, side * 0.32, 3);
+            ctx.fill();
+        }
+
+        // Игрок (отрисовывается выбранным скином)
+        if (selectedSkin === "black_p") {
+            // Чёрный куб P
+            ctx.shadowColor = "rgba(120, 160, 255, 0.5)";
+            ctx.shadowBlur = 18;
+            ctx.fillStyle = "#0a0a0a";
+            roundRect(player.x, player.y, player.size, player.size, 7);
+            ctx.fill();
+
+            // Тонкая светлая рамка, чтобы куб не сливался с тёмным фоном
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = "rgba(200, 215, 240, 0.85)";
+            ctx.lineWidth = 2;
+            roundRect(player.x + 1, player.y + 1, player.size - 2, player.size - 2, 6);
+            ctx.stroke();
+
+            // Белая буква P по центру
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold " + Math.round(player.size * 0.62) + "px 'Segoe UI', Arial, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("P", player.x + player.size / 2, player.y + player.size / 2 + 1);
+            ctx.textAlign = "start";
+            ctx.textBaseline = "alphabetic";
+        } else {
+            // Синий квадрат (по умолчанию)
+            ctx.shadowColor = "rgba(80, 160, 255, 0.7)";
+            ctx.shadowBlur = 18;
+            ctx.fillStyle = "#3d8bff";
+            roundRect(player.x, player.y, player.size, player.size, 7);
+            ctx.fill();
+
+            // Блик на игроке
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = "rgba(255,255,255,0.25)";
+            roundRect(player.x + 4, player.y + 4, player.size - 8, player.size * 0.35, 4);
+            ctx.fill();
+        }
+
+        // Индикатор активного щита: зелёная рамка и убывающий таймер
+        if (shieldTime > 0) {
+            const pad = 7;
+            const cx = player.x + player.size / 2;
+            const cy = player.y + player.size / 2;
+
+            // Зелёная рамка вокруг игрока
+            ctx.strokeStyle = "#39e06a";
+            ctx.lineWidth = 3;
+            ctx.shadowColor = "rgba(57, 224, 106, 0.9)";
+            ctx.shadowBlur = 16;
+            roundRect(player.x - pad, player.y - pad,
+                player.size + pad * 2, player.size + pad * 2, 10);
+            ctx.stroke();
+
+            // Круговой таймер (убывающая дуга)
+            const frac = shieldTime / SHIELD_DURATION;
+            const radius = player.size / 2 + pad + 9;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // Числовое значение оставшихся секунд
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = "#39e06a";
+            ctx.font = "bold 14px 'Segoe UI', Arial, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(shieldTime.toFixed(1), cx, cy - radius - 12);
+            ctx.textAlign = "start";
+            ctx.textBaseline = "alphabetic";
+        }
+
+        // Пикап дробовика
+        drawShotgunPickup();
+
+        // Дробовик и счётчик патронов у игрока
+        drawPlayerShotgun();
+
+        // Веер дроби и надписи «Мимо!»
+        drawPellets();
+        drawMissTexts();
+
+        // Частицы от собранных монеток
+        drawParticles();
+
+        // Пули розовых врагов
+        drawBullets();
+
+        // Снаряды дробовика (яркий след)
+        drawPlayerBullets();
+    }
+
+    function roundRect(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+    }
+
+    // === Частицы (вспышка при сборе монетки) ===
+    function spawnParticles(x, y, colors) {
+        const palette = colors || ["#ffd23f", "#fff3b0"];
+        const count = 14;
+        for (let i = 0; i < count; i++) {
+            const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+            const speed = 1.5 + Math.random() * 3.5;
+            particles.push({
+                x: x,
+                y: y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                life: 1,
+                decay: 0.02 + Math.random() * 0.02,
+                size: 2 + Math.random() * 3,
+                color: palette[Math.floor(Math.random() * palette.length)]
+            });
+        }
+    }
+
+    function updateParticles(dt) {
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vx *= Math.pow(0.94, dt);
+            p.vy *= Math.pow(0.94, dt);
+            p.vy += 0.04 * dt; // лёгкая гравитация
+            p.life -= p.decay * dt;
+            if (p.life <= 0) {
+                particles.splice(i, 1);
+            }
+        }
+    }
+
+    function drawParticles() {
+        for (const p of particles) {
+            ctx.globalAlpha = Math.max(p.life, 0);
+            ctx.fillStyle = p.color;
+            ctx.shadowColor = p.color;
+            ctx.shadowBlur = 10;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+    }
+
+    // Маленький пистолет, повёрнутый в сторону игрока
+    function drawPistol(s) {
+        const cx = s.x + s.size / 2;
+        const cy = s.y + s.size / 2;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(s.aim);
+
+        // Ствол
+        ctx.fillStyle = "#2b2f3a";
+        ctx.fillRect(s.size * 0.28, -3, s.size * 0.62, 6);
+        // Рукоять
+        ctx.fillRect(s.size * 0.30, 1, 6, 9);
+        // Блик на дуле
+        ctx.fillStyle = "#c9d2e0";
+        ctx.fillRect(s.size * 0.86, -2, 4, 4);
+
+        ctx.restore();
+    }
+
+    function drawBullets() {
+        for (const b of bullets) {
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+            ctx.fillStyle = b.ricochet ? "#8affc0" : "#ffb3e6";
+            ctx.shadowColor = b.ricochet
+                ? "rgba(138, 255, 192, 0.9)"
+                : "rgba(255, 140, 214, 0.9)";
+            ctx.shadowBlur = 12;
+            ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+    }
+
+    // === Игровой цикл ===
+    function loop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = Math.min((timestamp - lastTime) / 16.67, 3); // нормализация к ~60 FPS
+        lastTime = timestamp;
+
+        update(dt);
+        draw();
+
+        animationId = requestAnimationFrame(loop);
+    }
+
+    // === Проигрыш ===
+    function gameOver() {
+        running = false;
+        paused = false;
+        pauseOverlay.classList.remove("show");
+        finalScoreEl.textContent = score;
+        overlay.classList.add("show");
+        playGameOverSound();
+    }
+
+    // === Пауза ===
+    function togglePause() {
+        if (!gameStarted || !running) return;
+        paused = !paused;
+        if (paused) {
+            pauseOverlay.classList.add("show");
+        } else {
+            pauseOverlay.classList.remove("show");
+            lastTime = 0; // чтобы не было скачка времени после паузы
+        }
+    }
+
+    // === Запуск / перезапуск ===
+    function startGame() {
+        if (animationId) {
+            cancelAnimationFrame(animationId);
+        }
+        gameStarted = true;
+        resetGame();
+        lastTime = 0;
+        animationId = requestAnimationFrame(loop);
+    }
+
+    // Выбор сложности и запуск игры
+    function selectDifficulty(key) {
+        if (DIFFICULTIES[key]) {
+            difficultyKey = key;
+            cfg = DIFFICULTIES[key];
+        }
+        startGame();
+    }
+
+    // === Скины: интерфейс ===
+    function updateSkinsUI() {
+        const unlocked = isBlackPUnlocked();
+        const blackBtn = cardBlackP.querySelector(".skin-btn");
+        const blueBtn = cardBlue.querySelector(".skin-btn");
+
+        blackPProgress.textContent = unlocked
+            ? "Открыт"
+            : "По промокоду";
+
+        // У обоих скинов одинаковая строка статуса при разблокировке
+        cardBlue.querySelector(".skin-progress").textContent = "Открыт";
+
+        blackBtn.disabled = !unlocked;
+
+        // Отметка выбранного скина
+        cardBlue.classList.toggle("selected", selectedSkin === "blue");
+        cardBlackP.classList.toggle("selected", selectedSkin === "black_p");
+
+        // Тексты кнопок
+        blueBtn.textContent = selectedSkin === "blue" ? "Выбран" : "Выбрать";
+        blackBtn.textContent = unlocked
+            ? (selectedSkin === "black_p" ? "Выбран" : "Выбрать")
+            : "Заблокировано";
+    }
+
+    function selectSkin(key) {
+        if (!SKINS[key]) return;
+        if (key === "black_p" && !isBlackPUnlocked()) return;
+        selectedSkin = key;
+        saveProgress();
+        updateSkinsUI();
+    }
+
+    // === Промокод ===
+    function applyPromo() {
+        const code = promoInput.value.trim().toLowerCase();
+        if (code === "admin666") {
+            promoUnlocked = true;
+            try { localStorage.setItem("promoBlackCubeUnlocked", "true"); } catch (e) { /* ignore */ }
+            selectedSkin = "black_p";
+            saveProgress();
+            updateSkinsUI();
+            promoStatus.textContent = "Промокод активирован! Скин открыт";
+            promoStatus.className = "promo-status ok";
+        } else {
+            promoStatus.textContent = "Неверный промокод";
+            promoStatus.className = "promo-status err";
+        }
+    }
+
+    // === Навигация по меню ===
+    function showMenu() {
+        startOverlay.classList.add("show");
+        difficultyOverlay.classList.remove("show");
+        skinsOverlay.classList.remove("show");
+    }
+    function showDifficulty() {
+        startOverlay.classList.remove("show");
+        difficultyOverlay.classList.add("show");
+        skinsOverlay.classList.remove("show");
+    }
+    function showSkins() {
+        startOverlay.classList.remove("show");
+        difficultyOverlay.classList.remove("show");
+        skinsOverlay.classList.add("show");
+        updateSkinsUI();
+    }
+
+    // Кнопки главного меню и возврата
+    playBtn.addEventListener("click", showDifficulty);
+    skinsBtn.addEventListener("click", showSkins);
+    diffBackBtn.addEventListener("click", showMenu);
+    skinsBackBtn.addEventListener("click", showMenu);
+
+    // Промокод
+    promoBtn.addEventListener("click", applyPromo);
+    promoInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            applyPromo();
+        }
+    });
+
+    // Кнопки выбора скина
+    document.querySelectorAll(".skin-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            selectSkin(btn.dataset.skin);
+        });
+    });
+
+    // Кнопки выбора сложности (экран сложности и экран проигрыша)
+    document.querySelectorAll("[data-diff]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            selectDifficulty(btn.dataset.diff);
+        });
+    });
+
+    // Кнопка паузы и кнопки в окне паузы
+    pauseBtn.addEventListener("click", togglePause);
+    resumeBtn.addEventListener("click", togglePause);
+    pauseRestartBtn.addEventListener("click", function () {
+        pauseOverlay.classList.remove("show");
+        startGame();
+    });
+
+    // Загрузка прогресса и показ главного меню
+    loadProgress();
+    bestEl.textContent = best;
+    updateSkinsUI();
+    showMenu();
+})();
+</script>
+</body>
+</html>
